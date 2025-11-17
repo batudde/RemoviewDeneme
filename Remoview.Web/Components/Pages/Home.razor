@@ -1,0 +1,99 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using remoview.Dtos
+@using Remoview.Web.Services
+@inject ApiClient ApiClient
+
+<PageTitle>Ana Sayfa - Remoview</PageTitle>
+
+@if (allFilms == null)
+{
+    <p><em>Filmler yükleniyor...</em></p>
+}
+else
+{
+    @if (heroFilm != null)
+    {
+        <div class="hero-banner" style="background-image: url('@(string.IsNullOrEmpty(heroFilm.PosterUrl) ? "https://via.placeholder.com/1920x550?text=Remoview" : heroFilm.PosterUrl)')">
+            <div class="hero-content">
+
+                <p class="hero-label">En Yüksek Puanlı</p>
+                <h1 class="hero-title">@heroFilm.Title</h1>
+                <p class="hero-genre">@string.Join(", ", heroFilm.Genres)</p>
+                <a href="/film/@heroFilm.Id" class="btn btn-primary btn-lg">Detaylar</a>
+            </div>
+        </div>
+    }
+
+    <div class="container-fluid">
+        @if (filmGroups == null || !filmGroups.Any())
+        {
+            <p>Gösterilecek film bulunamadı. <a href="/film-ekle">İlk filmi ekle!</a></p>
+        }
+        else
+        {
+            @foreach (var group in filmGroups)
+            {
+                <h3 class="genre-title">@group.GenreName</h3>
+                <div class="film-carousel-row">
+                    @foreach (var film in group.Films)
+                    {
+                        <div class="film-card card">
+                            <img src="@(string.IsNullOrEmpty(film.PosterUrl) ? "https://via.placeholder.com/300x450?text=Film+Afisi" : film.PosterUrl)"
+                                 class="film-card-img" alt="@film.Title">
+                            <div class="card-body">
+                                <h5 class="card-title">@film.Title</h5>
+                                <p class="card-text"><b>Puan: @film.AverageRating.ToString("0.0") / 5.0</b></p>
+
+                                @* <p class="card-text"><small class...="text-muted">@string.Join(", ", film.Genres)</small></p> *@
+
+                                <a href="/film/@film.Id" class="btn btn-primary btn-sm">Detaylar</a>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    </div>
+}
+
+
+@code {
+    private List<FilmSummaryDto>? allFilms;
+    private FilmSummaryDto? heroFilm; // "Kahraman" olarak seçilen film
+    private List<FilmGenreGroup>? filmGroups;
+
+    private class FilmGenreGroup
+    {
+        public string GenreName { get; set; }
+        public List<FilmSummaryDto> Films { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 1. API'den filmleri çek
+        allFilms = await ApiClient.GetFilmsAsync();
+
+        if (allFilms != null && allFilms.Any())
+        {
+            // 2. "Kahraman" filmi seç
+            heroFilm = allFilms.OrderByDescending(f => f.AverageRating)
+                               .ThenByDescending(f => f.Id)
+                               .FirstOrDefault();
+
+            // 3. Filmleri Türlerine (Genre) göre grupla
+            // ESKİ KOD: .GroupBy(f => string.IsNullOrEmpty(f.Genre) ? "Diğer" : f.Genre)
+            // YENİ KOD: Bir filmi birden fazla gruba (türe) dahil et
+            filmGroups = allFilms
+                .SelectMany(film => film.Genres.Any() ? film.Genres.Select(genreName => new { Film = film, GenreName = genreName }) : new[] { new { Film = film, GenreName = "Diğer" } })
+                .GroupBy(fg => fg.GenreName)
+                .Select(g => new FilmGenreGroup
+                    {
+                        GenreName = g.Key,
+                        Films = g.Select(fg => fg.Film).Distinct().ToList() // Filmlerin tekrarlanmasını engelle
+                    })
+                .OrderBy(g => g.GenreName)
+                .ToList();
+        }
+    }
+}

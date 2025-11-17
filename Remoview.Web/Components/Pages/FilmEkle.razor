@@ -1,0 +1,126 @@
+﻿@page "/film-ekle"
+@rendermode InteractiveServer  
+@* Form olduğu için interaktif olmalı *@
+
+@using remoview.Dtos           @* FilmCreateDto'yu kullanmak için *@
+@using remoview.Models         @* Genre modelini kullanmak için *@
+@using Remoview.Web.Services  
+
+@inject ApiClient ApiClient    
+@inject NavigationManager NavigationManager 
+
+<h3>Yeni Film Ekle</h3>
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div class="alert alert-success">@successMessage</div>
+}
+
+<EditForm Model="filmDto" OnValidSubmit="HandleCreateFilm" FormName="filmForm">
+    <DataAnnotationsValidator /> 
+    <ValidationSummary />
+
+    <div class="card">
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label">Film Başlığı</label>
+                <InputText class="form-control" @bind-Value="filmDto.Title" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Türler (Genres)</label>
+                @if (allGenres == null)
+                {
+                    <p><em>Türler yükleniyor...</em></p>
+                }
+                else
+                {
+                    <div class="row">
+                        @foreach (var genre in allGenres)
+                        {
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input type="checkbox" class="form-check-input" id="@($"genre-{genre.Id}")"
+                                           @onchange="(e) => ToggleGenreSelection(genre.Id, (bool)e.Value)" />
+                                    <label class="form-check-label" for="@($"genre-{genre.Id}")">@genre.Name</label>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Poster URL'i</label>
+                <InputText class="form-control" @bind-Value="filmDto.PosterUrl" />
+            </div>
+
+            <button type="submit" class="btn btn-primary" disabled="@isLoading">
+                @if (isLoading)
+                {
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                }
+                Filmi Ekle
+            </button>
+        </div>
+    </div>
+</EditForm>
+
+
+@code {
+    private FilmCreateDto filmDto = new FilmCreateDto();
+    private string? successMessage;
+    private bool isLoading = false; 
+
+    private List<Genre>? allGenres;
+    private HashSet<int> selectedGenreIds = new HashSet<int>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        allGenres = await ApiClient.GetGenresAsync();
+    }
+
+    private void ToggleGenreSelection(int genreId, bool isChecked)
+    {
+        if (isChecked)
+        {
+            selectedGenreIds.Add(genreId);
+        }
+        else
+        {
+            selectedGenreIds.Remove(genreId);
+        }
+    }
+
+    private async Task HandleCreateFilm()
+    {
+        isLoading = true; 
+        successMessage = null; 
+
+        try
+        {
+            filmDto.GenreIds = selectedGenreIds.ToList();
+            var newFilm = await ApiClient.CreateFilmAsync(filmDto);
+            isLoading = false; 
+
+            if (newFilm != null)
+            {
+                successMessage = $"'{newFilm.Title}' başarıyla eklendi. Ana sayfaya yönlendiriliyorsunuz...";
+                StateHasChanged(); 
+                await Task.Delay(2000); 
+                NavigationManager.NavigateTo("/"); 
+            }
+            else
+            {
+                successMessage = "Hata: Film eklenemedi. (Yetkiniz olmayabilir)";
+                StateHasChanged(); 
+            }
+        }
+        catch (Exception ex)
+        {
+            isLoading = false; 
+            successMessage = "Sunucuya bağlanırken bir hata oluştu: " + ex.Message;
+            StateHasChanged();
+        }
+    }
+}

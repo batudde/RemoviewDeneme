@@ -1,0 +1,155 @@
+﻿@page "/film/{FilmId:int}"
+@rendermode InteractiveServer
+
+@using remoview.Dtos
+@using Remoview.Web.Services
+@using System.Security.Claims
+@inject ApiClient ApiClient
+@inject LocalStorageService LocalStorage
+@inject NavigationManager NavigationManager
+
+@if (film == null)
+{
+    <p><em>Film detayları yükleniyor...</em></p>
+}
+else
+{
+    <div class="row">
+        <div class="col-md-4">
+            <img src="@(string.IsNullOrEmpty(film.PosterUrl) ? "https://via.placeholder.com/300x450?text=Film+Afisi" : film.PosterUrl)"
+                 class="img-fluid rounded" alt="@film.Title">
+        </div>
+
+        <div class="col-md-8">
+            <h3>@film.Title</h3>
+
+            @if (isLoggedIn)
+            {
+                <a href="/film/edit/@film.Id" class="btn btn-sm btn-outline-warning mb-2">
+                    <span class="bi bi-pencil-fill"></span> Düzenle
+                </a>
+            }
+
+            <p class="text-muted">@string.Join(", ", film.Genres)</p>
+
+            <h4>Puan: @film.AverageRating.ToString("0.0") / 5.0</h4>
+
+            <hr />
+
+            @if (isLoggedIn)
+            {
+                <h5>Bu Filme Puan Ver</h5>
+                <div class="mb-3">
+                    <select @bind="newRating.Value" class="form-select" style="width: 100px;">
+                        <option value="0" disabled>Puan seç</option>
+                        <option value="1">1 ★</option>
+                        <option value="2">2 ★</option>
+                        <option value="3">3 ★</option>
+                        <option value="4">4 ★</option>
+                        <option value="5">5 ★</option>
+                    </select>
+                    <button class="btn btn-primary mt-2" @onclick="HandleAddRating" disabled="@(newRating.Value == 0)">Puan Ver</button>
+                </div>
+
+                <hr />
+
+                <h5>Yorum Ekle</h5>
+                <EditForm Model="newReview" OnValidSubmit="HandleAddReview" FormName="reviewForm">
+                    <DataAnnotationsValidator />
+                    <div class="mb-3">
+                        <InputTextArea class="form-control" @bind-Value="newReview.Comment" rows="3" placeholder="Filmin harikaydı çünkü..."></InputTextArea>
+                    </div>
+                    <button type="submit" class="btn btn-success">Yorumu Gönder</button>
+                </EditForm>
+            }
+            else
+            {
+                <p>Puan vermek veya yorum yapmak için <a href="/login">giriş yapmalısınız</a>.</p>
+            }
+        </div>
+    </div>
+
+    <div class="row mt-5">
+        <div class="col-12">
+            <h4>Yorumlar (@film.Reviews.Count)</h4>
+            @if (!film.Reviews.Any())
+            {
+                <p>Henüz hiç yorum yapılmamış.</p>
+            }
+            else
+            {
+                @foreach (var review in film.Reviews.OrderByDescending(r => r.CreatedAt))
+                {
+                    <div class="card mb-3">
+                        <div class="card-body">
+                            <p class="card-text">@review.Comment</p>
+                            <footer class="blockquote-footer">Kullanıcı @review.UserId, @review.CreatedAt.ToString("g") tarihinde yazdı</footer>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    // Bu parametre, URL'den gelen "/film/1" gibi ID'yi yakalar
+    [Parameter]
+    public int FilmId { get; set; }
+
+    private FilmDetailDto? film;
+    private bool isLoggedIn = false;
+
+    // Formlar için boş DTO'lar
+    private RatingCreateDto newRating = new RatingCreateDto { Value = 0 };
+    private ReviewCreateDto newReview = new ReviewCreateDto();
+
+    // Sayfa yüklendiğinde
+    protected override async Task OnInitializedAsync()
+    {
+        // 1. Filmin detaylarını API'den çek
+        film = await ApiClient.GetFilmDetailAsync(FilmId);
+    }
+
+    // Sayfa tarayıcıda yüklendikten SONRA
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Giriş yapılıp yapılmadığını kontrol et
+            var token = await LocalStorage.GetItemAsync("authToken");
+            isLoggedIn = !string.IsNullOrEmpty(token);
+
+            // Ekranı güncelle (Puan/Yorum alanını göstermek için)
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    // "Puan Ver" butonuna basılınca
+    private async Task HandleAddRating()
+    {
+        if (newRating.Value > 0)
+        {
+            var success = await ApiClient.AddRatingAsync(FilmId, newRating);
+            if (success)
+            {
+                // Sayfayı yenile ki yeni puan ortalaması görünsün
+                NavigationManager.NavigateTo($"/film/{FilmId}", forceLoad: true);
+            }
+        }
+    }
+
+    // "Yorumu Gönder" butonuna basılınca
+    private async Task HandleAddReview()
+    {
+        if (!string.IsNullOrEmpty(newReview.Comment))
+        {
+            var success = await ApiClient.AddReviewAsync(FilmId, newReview);
+            if (success)
+            {
+                // Sayfayı yenile ki yeni yorum listede görünsün
+                NavigationManager.NavigateTo($"/film/{FilmId}", forceLoad: true);
+            }
+        }
+    }
+}

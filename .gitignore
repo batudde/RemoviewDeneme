@@ -1,0 +1,26 @@
+# Visual Studio ve .NET Core Çözüm Dosyaları
+*.sln.docstates
+*.suo
+*.user
+*.userosscache
+*.sln.ide
+
+# Gizli VS Klasörü
+.vs/
+
+# Derleme Çıktıları (Tüm projeler için)
+[Bb]in/
+[Oo]bj/
+
+# Paketler ve Geçici Dosyalar
+packages/
+project.lock.json
+project.assets.json
+*.nupkg
+
+# Log dosyaları
+*.log
+
+# İşletim Sistemi dosyaları
+Thumbs.db
+.DS_Store

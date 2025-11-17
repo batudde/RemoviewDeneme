@@ -1,0 +1,89 @@
+﻿@rendermode InteractiveServer 
+
+@using Remoview.Web.Services
+@inject LocalStorageService LocalStorage
+@inject ApiClient ApiClient 
+@* Token'ı yüklemek için eklendi *@
+@inject NavigationManager NavManager
+
+<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="">Remoview.Web</a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                <span class="bi bi-house-door-fill" aria-hidden="true"></span> Home
+            </NavLink>
+        </div>
+
+        @if (isLoggedIn)
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="film-ekle">
+                    <span class="bi bi-plus-square-fill" aria-hidden="true"></span> Film Ekle
+                </NavLink>
+            </div>
+        }
+
+        @if (!isLoggedIn)
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="register">
+                    <span class="bi bi-person-plus-fill" aria-hidden="true"></span> Kayıt Ol
+                </NavLink>
+            </div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="login">
+                    <span class="bi bi-box-arrow-in-right" aria-hidden="true"></span> Giriş Yap
+                </NavLink>
+            </div>
+        }
+        else
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="logout">
+                    <span class="bi bi-box-arrow-left" aria-hidden="true"></span> Çıkış Yap
+                </NavLink>
+            </div>
+        }
+    </nav>
+</div>
+
+@code {
+    private bool isLoggedIn = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // 1. (ESKİ HATA BURADAYDI) BU SATIRI SİL:
+            // await ApiClient.InitializeAuthHeaderAsync(); // <-- CS1061 HATASI BU SATIRDA! SİL BUNU.
+
+            // 2. Token yüklendiğine göre, hafızadan O ANKİ durumu oku
+            var token = await LocalStorage.GetItemAsync("authToken");
+
+            // 3. Menünün durumunu ayarla
+            isLoggedIn = !string.IsNullOrEmpty(token);
+
+            // 4. Menüyü güncelle
+            await InvokeAsync(StateHasChanged);
+        }
+
+        // 'if (firstRender)' DIŞINDA:
+        // (Burası "Giriş Yap"ınca menünün donmasını engelleyen koddu, bu kalsın)
+        var currentToken = await LocalStorage.GetItemAsync("authToken");
+        bool newIsLoggedIn = !string.IsNullOrEmpty(currentToken);
+        if (newIsLoggedIn != isLoggedIn)
+        {
+            isLoggedIn = newIsLoggedIn;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+}

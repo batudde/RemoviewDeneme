@@ -1,0 +1,166 @@
+﻿@page "/film/edit/{FilmId:int}"
+@rendermode InteractiveServer
+
+@using remoview.Dtos
+@using remoview.Models
+@using Remoview.Web.Services
+
+@inject ApiClient ApiClient
+@inject NavigationManager NavigationManager
+
+<h3>Filmi Düzenle</h3>
+
+@if (pageIsLoading)
+{
+    <p><em>Film verileri yükleniyor...</em></p>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success">@successMessage</div>
+    }
+
+    <EditForm Model="filmDto" OnValidSubmit="HandleUpdateFilm" FormName="filmEditForm">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="card">
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label">Film Başlığı</label>
+                    <InputText class="form-control" @bind-Value="filmDto.Title" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Türler (Genres)</label>
+                    <div class="row">
+                        @foreach (var genre in allGenres)
+                        {
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <InputCheckbox class="form-check-input" id="@($"genre-{genre.Id}")"
+                                                   @bind-Value="selectedGenres[genre.Id]" />
+                                    <label class="form-check-label" for="@($"genre-{genre.Id}")">@genre.Name</label>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Poster URL'i</label>
+                    <InputText class="form-control" @bind-Value="filmDto.PosterUrl" />
+                </div>
+
+                <button type="submit" class="btn btn-success" disabled="@isLoading">
+                    @if (isLoading)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    Değişiklikleri Kaydet
+                </button>
+                <a href="/film/@FilmId" class="btn btn-secondary">İptal</a>
+            </div>
+        </div>
+    </EditForm>
+}
+
+
+@code {
+    [Parameter]
+    public int FilmId { get; set; }
+
+    private FilmUpdateDto filmDto = new FilmUpdateDto();
+    private List<Genre>? allGenres;
+    private Dictionary<int, bool> selectedGenres = new Dictionary<int, bool>();
+
+    private string? successMessage;
+    private bool isLoading = false;
+    private bool pageIsLoading = true;
+
+    // Sayfa ilk yüklendiğinde (SUNUCUDA) çalışır
+    protected override async Task OnInitializedAsync()
+    {
+        // 1. API'den tüm türleri çek (Bu 'public' bir çağrıdır, token GEREKTİRMEZ)
+        // Bu yüzden OnInitializedAsync'te güvenle çalışabilir.
+        allGenres = await ApiClient.GetGenresAsync();
+
+        // Checkbox sözlüğünü hazırla (tümü 'false' olarak)
+        if (allGenres != null)
+        {
+            foreach (var genre in allGenres)
+            {
+                selectedGenres[genre.Id] = false;
+            }
+        }
+    }
+
+    // Sayfa tarayıcıda yüklendikten SONRA çalışır
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Bu kodun SADECE ilk yüklemede bir kez çalışmasını sağla
+        if (firstRender)
+        {
+            // 2. Şimdi (TARAYICIDA) token gerektiren API çağrısını yap
+            var editData = await ApiClient.GetFilmForEditAsync(FilmId);
+
+            if (editData != null)
+            {
+                // 3. Form DTO'sunu doldur (Başlık ve Poster)
+                filmDto.Title = editData.Title;
+                filmDto.PosterUrl = editData.PosterUrl;
+
+                // 4. Checkbox'ları (onay kutuları) GÜNCELLE
+                foreach (var genreId in editData.SelectedGenreIds)
+                {
+                    if (selectedGenres.ContainsKey(genreId))
+                    {
+                        selectedGenres[genreId] = true; // Seçili olarak işaretle
+                    }
+                }
+            }
+
+            pageIsLoading = false; // "Yükleniyor..." mesajını kaldır
+            await InvokeAsync(StateHasChanged); // Formu göster
+        }
+    }
+
+    // "Değişiklikleri Kaydet" butonuna basılınca
+    private async Task HandleUpdateFilm()
+    {
+        isLoading = true;
+        successMessage = null;
+
+        try
+        {
+            filmDto.GenreIds = selectedGenres
+                .Where(kvp => kvp.Value == true)
+                .Select(kvp => kvp.Key)
+                .ToList();
+
+            var success = await ApiClient.UpdateFilmAsync(FilmId, filmDto);
+
+            isLoading = false;
+
+            if (success)
+            {
+                successMessage = $"'{filmDto.Title}' başarıyla güncellendi. Detay sayfasına yönlendiriliyorsunuz...";
+                StateHasChanged();
+                await Task.Delay(2000);
+                NavigationManager.NavigateTo($"/film/{FilmId}");
+            }
+            else
+            {
+                successMessage = "Hata: Film güncellenemedi.";
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            isLoading = false;
+            successMessage = "Sunucuya bağlanırken bir hata oluştu: " + ex.Message;
+            StateHasChanged();
+        }
+    }
+}
